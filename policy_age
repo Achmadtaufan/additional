@@ -1,0 +1,20 @@
+SELECT
+    issueddate,
+    CONVERT(DATE, CONVERT(CHAR(8), issueddate), 112) AS IssuedDate,
+    DATEDIFF(YEAR,
+        CONVERT(DATE, CONVERT(CHAR(8), issueddate), 112),
+        GETDATE()
+    )
+    - CASE
+        WHEN DATEADD(
+            YEAR,
+            DATEDIFF(YEAR,
+                CONVERT(DATE, CONVERT(CHAR(8), issueddate), 112),
+                GETDATE()
+            ),
+            CONVERT(DATE, CONVERT(CHAR(8), issueddate), 112)
+        ) > GETDATE()
+        THEN 1
+        ELSE 0
+      END AS PolicyAge
+FROM tr_pol;
