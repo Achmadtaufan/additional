@@ -1,46 +1,91 @@
 USE msdb;
 GO
 
+IF OBJECT_ID('tempdb..#ConfigList') IS NOT NULL
+    DROP TABLE #ConfigList;
+
+CREATE TABLE #ConfigList
+(
+    ConfigName VARCHAR(255)
+);
+
+INSERT INTO #ConfigList (ConfigName)
+VALUES
+    ('dewh.dtsconfig'),
+    ('testing.dtsconfig'),
+    ('dwh.dtsconfig'),
+    ('fwp.dtsconfig'),
+    ('fwo.dtsconfig'),
+    ('fwm.dtsconfig');
+
+
 SELECT
     j.name AS JobName,
+
     CASE
         WHEN j.enabled = 1 THEN 'Enabled'
         ELSE 'Disabled'
     END AS JobStatus,
+
     s.step_id AS StepID,
     s.step_name AS StepName,
 
-    -- Package Name
-    SUBSTRING(
-        s.command,
-        CHARINDEX('.dtsx', LOWER(s.command)) -
-        CHARINDEX('\', REVERSE(LEFT(s.command,
-            CHARINDEX('.dtsx', LOWER(s.command)) - 1))) + 2,
-        CHARINDEX('.dtsx', LOWER(s.command)) -
-        CHARINDEX('\', REVERSE(LEFT(s.command,
-            CHARINDEX('.dtsx', LOWER(s.command)) - 1)))
-    ) + '.dtsx' AS PackageName,
+    -- Package Name (.dtsx)
+    CASE
+        WHEN p.PackagePos > 0 THEN
+            SUBSTRING(
+                s.command,
+                LEN(LEFT(s.command, p.PackagePos))
+                - CHARINDEX('\', REVERSE(LEFT(s.command, p.PackagePos))) + 2,
+                p.PackagePos
+                - (
+                    LEN(LEFT(s.command, p.PackagePos))
+                    - CHARINDEX('\', REVERSE(LEFT(s.command, p.PackagePos))) + 1
+                  ) + 5
+            )
+    END AS PackageName,
 
-    -- Config Name
-    SUBSTRING(
-        s.command,
-        CHARINDEX('.dtsconfig', LOWER(s.command)) -
-        CHARINDEX('\', REVERSE(LEFT(s.command,
-            CHARINDEX('.dtsconfig', LOWER(s.command)) - 1))) + 2,
-        CHARINDEX('.dtsconfig', LOWER(s.command)) -
-        CHARINDEX('\', REVERSE(LEFT(s.command,
-            CHARINDEX('.dtsconfig', LOWER(s.command)) - 1)))
-    ) + '.dtsconfig' AS ConfigName,
+    -- Config Name (.dtsconfig)
+    CASE
+        WHEN c.ConfigPos > 0 THEN
+            SUBSTRING(
+                s.command,
+                LEN(LEFT(s.command, c.ConfigPos))
+                - CHARINDEX('\', REVERSE(LEFT(s.command, c.ConfigPos))) + 2,
+                c.ConfigPos
+                - (
+                    LEN(LEFT(s.command, c.ConfigPos))
+                    - CHARINDEX('\', REVERSE(LEFT(s.command, c.ConfigPos))) + 1
+                  ) + 10
+            )
+    END AS ConfigName,
 
     s.command AS SSISCommand
 
 FROM dbo.sysjobs j
+
 INNER JOIN dbo.sysjobsteps s
     ON j.job_id = s.job_id
+
+INNER JOIN #ConfigList cl
+    ON LOWER(s.command) LIKE '%' + LOWER(cl.ConfigName) + '%'
+
+CROSS APPLY
+(
+    SELECT CHARINDEX('.dtsx', LOWER(s.command)) AS PackagePos
+) p
+
+CROSS APPLY
+(
+    SELECT CHARINDEX('.dtsconfig', LOWER(s.command)) AS ConfigPos
+) c
+
 WHERE
     s.subsystem = 'SSIS'
-    AND LOWER(s.command) LIKE '%.dtsx%'
-    AND LOWER(s.command) LIKE '%.dtsconfig%'
+    AND p.PackagePos > 0
+    AND c.ConfigPos > 0
+
 ORDER BY
     j.name,
-    s.step_id;
+    s.step_id,
+    cl.ConfigName;
