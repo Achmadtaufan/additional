@@ -1,0 +1,15 @@
+SELECT
+    j.name AS JobName,
+    s.step_id,
+    s.step_name,
+    SUBSTRING(
+        s.command,
+        CHARINDEX('D:\', s.command),
+        CHARINDEX('.dtsx', LOWER(s.command)) + 4
+        - CHARINDEX('D:\', s.command)
+    ) AS DTSXPath
+FROM msdb.dbo.sysjobs j
+INNER JOIN msdb.dbo.sysjobsteps s
+    ON j.job_id = s.job_id
+WHERE LOWER(s.command) LIKE '%d:\%.dtsx%'
+ORDER BY j.name, s.step_id;
