@@ -1,0 +1,71 @@
+DECLARE @BackupDate VARCHAR(8);
+DECLARE @SQL NVARCHAR(MAX);
+DECLARE @OldName SYSNAME;
+DECLARE @NewName SYSNAME;
+DECLARE @Definition NVARCHAR(MAX);
+
+-- Format tanggal YYYYMMDD
+SET @BackupDate = CONVERT(VARCHAR(8), GETDATE(), 112);
+
+-- List SP yang akan di-clone
+DECLARE @SPList TABLE
+(
+    SPName SYSNAME
+);
+
+INSERT INTO @SPList (SPName)
+VALUES
+('sp_testing'),
+('sp_testing2'),
+('sp_testing3'),
+('sp_testing4'),
+('sp_testing5');
+
+DECLARE cur CURSOR LOCAL FAST_FORWARD FOR
+SELECT SPName
+FROM @SPList;
+
+OPEN cur;
+
+FETCH NEXT FROM cur INTO @OldName;
+
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @NewName = @OldName + '_backup_' + @BackupDate;
+
+    SET @Definition = OBJECT_DEFINITION(
+        OBJECT_ID('dbo.' + @OldName)
+    );
+
+    IF @Definition IS NULL
+    BEGIN
+        PRINT 'SP tidak ditemukan: ' + @OldName;
+    END
+    ELSE IF OBJECT_ID('dbo.' + @NewName) IS NOT NULL
+    BEGIN
+        PRINT 'SP backup sudah ada: ' + @NewName;
+    END
+    ELSE
+    BEGIN
+        SET @Definition = REPLACE(
+            @Definition,
+            'CREATE PROCEDURE [dbo].[' + @OldName + ']',
+            'CREATE PROCEDURE [dbo].[' + @NewName + ']'
+        );
+
+        SET @Definition = REPLACE(
+            @Definition,
+            'CREATE PROC [dbo].[' + @OldName + ']',
+            'CREATE PROC [dbo].[' + @NewName + ']'
+        );
+
+        EXEC sp_executesql @Definition;
+
+        PRINT 'Berhasil cloning: ' + @NewName;
+    END;
+
+    FETCH NEXT FROM cur INTO @OldName;
+END;
+
+CLOSE cur;
+DEALLOCATE cur;
